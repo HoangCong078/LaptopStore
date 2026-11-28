@@ -121,8 +121,7 @@ public class WarrantyDAO {
         // ASSUMPTION: Hỗ trợ cả 2 định dạng: 0912345678 và +84912345678 phòng trường hợp SaleService lưu định dạng quốc tế
         String altPhone = (phone != null && phone.startsWith("0")) ? "+84" + phone.substring(1) : phone;
         String sql = buildSearchBaseQuery() + " WHERE (inv.customer_phone = ? OR inv.customer_phone = ?) ORDER BY w.end_date ASC LIMIT 200";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = getConnection().prepareStatement(sql)) {
             ps.setString(1, phone);
             ps.setString(2, altPhone);
             try (ResultSet rs = ps.executeQuery()) {
@@ -141,8 +140,7 @@ public class WarrantyDAO {
     public List<Warranty> searchByInvoiceId(int invoiceId) throws SQLException {
         // ASSUMPTION: inv.invoice_id là khóa chính bảng invoices
         String sql = buildSearchBaseQuery() + " WHERE inv.invoice_id = ? ORDER BY w.end_date ASC LIMIT 200";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = getConnection().prepareStatement(sql)) {
             ps.setInt(1, invoiceId);
             try (ResultSet rs = ps.executeQuery()) {
                 return extractWarranties(rs);
@@ -159,8 +157,7 @@ public class WarrantyDAO {
      */
     public List<Warranty> searchBySerialNumber(String serialNumber) throws SQLException {
         String sql = buildSearchBaseQuery() + " WHERE w.serial_number = ? ORDER BY w.end_date ASC LIMIT 50";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = getConnection().prepareStatement(sql)) {
             ps.setString(1, serialNumber);
             try (ResultSet rs = ps.executeQuery()) {
                 return extractWarranties(rs);
@@ -178,8 +175,7 @@ public class WarrantyDAO {
      */
     public boolean updateStatus(int warrantyId, WarrantyStatus newStatus) throws SQLException {
         String sql = "UPDATE warranty SET status = ? WHERE id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = getConnection().prepareStatement(sql)) {
             ps.setString(1, newStatus.name());
             ps.setInt(2, warrantyId);
             return ps.executeUpdate() > 0;
@@ -195,8 +191,7 @@ public class WarrantyDAO {
      */
     public int expireOverdue() throws SQLException {
         String sql = "UPDATE warranty SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND end_date < CURDATE()";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = getConnection().prepareStatement(sql)) {
             return ps.executeUpdate();
         }
     }

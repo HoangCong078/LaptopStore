@@ -241,6 +241,10 @@ public class LaptopPanel extends JPanel {
         loadLaptopData("");
     }
 
+    public void refresh() {
+        loadLaptopData(searchField.getText());
+        }
+
     // Lấy dữ liệu từ MySQL và đưa lên JTable
     private void loadLaptopData(String keyword) {
 

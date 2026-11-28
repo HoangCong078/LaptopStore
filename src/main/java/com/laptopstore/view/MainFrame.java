@@ -46,6 +46,8 @@ public class MainFrame extends JFrame {
     private final ButtonGroup navGroup = new ButtonGroup();
     private final Map<String, JToggleButton> navButtons = new LinkedHashMap<>();
     private HomePanel homePanel;
+    private LaptopPanel laptopPanel;
+    private SalesPanel salesPanel;
 
     public MainFrame(Account account) {
         super("Cửa hàng Laptop");
@@ -70,21 +72,29 @@ public class MainFrame extends JFrame {
     /** Nơi đăng ký các module. adminOnly = true thì STAFF không thấy mục này. */
     private void buildModules() {
         homePanel = new HomePanel(currentAccount);
+        laptopPanel = new LaptopPanel(currentAccount);
+        salesPanel = new SalesPanel(currentAccount);
+
         addModule(KEY_HOME, "Trang chủ", homePanel, false);
-        addModule(KEY_PRODUCTS, "Quản lý Laptop & Kho", new LaptopPanel(currentAccount), false);
-        addModule(KEY_SALES, "Bán hàng", new SalesPanel(), false);
+        addModule(KEY_PRODUCTS, "Quản lý Laptop & Kho", laptopPanel, false);
+        addModule(KEY_SALES, "Bán hàng", salesPanel, false);
         addModule(KEY_WARRANTY, "Bảo hành", new WarrantyPanel(), false);
-        addModule(KEY_AI,  "Tư vấn AI", new AIPanel(() -> {
+        addModule(KEY_AI, "Tư vấn AI", new AIPanel(() -> {
             StringBuilder sb = new StringBuilder();
             try {
-                // Khởi tạo DAO thông qua class cài đặt thực tế của ông (ví dụ LaptopDAOImpl hoặc tương tự)
-                com.laptopstore.dao.LaptopDAO laptopDAO = new com.laptopstore.dao.JdbcLaptopDAO();
-                List<com.laptopstore.model.Laptop> list = laptopDAO.findAll();
-                
-                for (com.laptopstore.model.Laptop l : list) {
-                    sb.append("- ").append(l.getLaptopName()) 
-                    .append(" | Giá: ").append(l.getPrice())
-                    .append(" | Tồn kho: ").append(l.getQuantity()).append("\n");
+                LaptopDAO laptopDAO = new com.laptopstore.dao.JdbcLaptopDAO();
+                List<Laptop> list = laptopDAO.findAll();
+
+                for (Laptop l : list) {
+                    sb.append("- ").append(l.getLaptopName())
+                      .append(" | Hãng: ").append(l.getBrand())
+                      .append(" | Giá: ").append(l.getPrice()).append(" VNĐ")
+                      .append(" | Tồn kho: ").append(l.getQuantity())
+                      .append(" | Cấu hình: ").append(l.getCpu()).append(", ")
+                      .append(l.getRam()).append(", ").append(l.getStorage()).append(", ")
+                      .append(l.getScreen())
+                      .append(" | Đặc điểm: ").append(l.getTags() != null ? l.getTags() : "")
+                      .append("\n");
                 }
             } catch (Exception e) {
                 e.printStackTrace();
@@ -111,8 +121,13 @@ public class MainFrame extends JFrame {
         cardLayout.show(content, key);
         JToggleButton button = navButtons.get(key);
         if (button != null) button.setSelected(true);
+
         if (KEY_HOME.equals(key) && homePanel != null) {
-            homePanel.refresh(); // thống kê luôn mới khi quay về trang chủ
+            homePanel.refresh();
+        } else if (KEY_PRODUCTS.equals(key) && laptopPanel != null) {
+            laptopPanel.refresh();
+        } else if (KEY_SALES.equals(key) && salesPanel != null) {
+            salesPanel.refresh();
         }
     }
 

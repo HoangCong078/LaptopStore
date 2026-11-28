@@ -22,17 +22,22 @@ public class SalesPanel extends JPanel {
     private JButton btnRemoveCart;
     private JButton btnCheckout;
     private JTextField txtSearch;
+    private final com.laptopstore.model.Account currentAccount;
+    private final java.util.Map<Integer, java.math.BigDecimal> priceById = new java.util.HashMap<>();   // giá trong bảng kho
+    private final java.util.Map<Integer, java.math.BigDecimal> cartPrices = new java.util.HashMap<>();  // giá lúc thêm vào giỏ
+    private int loadSeq = 0;
 
     // Sửa dòng khai báo currencyFormat ở đầu class thành:
     private NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("vi-VN"));
 
-    public SalesPanel() {
+    public SalesPanel(com.laptopstore.model.Account account) {
+        this.currentAccount = account;
         this.laptopDAO = new JdbcLaptopDAO();
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
         initUI();
-        loadLaptopData();
+        reloadLaptops("");
     }
 
     private void initUI() {
@@ -43,7 +48,7 @@ public class SalesPanel extends JPanel {
         JPanel searchPanel = new JPanel(new BorderLayout(5, 5));
         txtSearch = new JTextField();
         JButton btnSearch = new JButton("Tìm kiếm");
-        btnSearch.addActionListener(e -> searchLaptop());
+        btnSearch.addActionListener(e -> reloadLaptops(txtSearch.getText().trim()));
         searchPanel.add(new JLabel("Tìm tên/mã: "), BorderLayout.WEST);
         searchPanel.add(txtSearch, BorderLayout.CENTER);
         searchPanel.add(btnSearch, BorderLayout.EAST);
@@ -104,40 +109,47 @@ public class SalesPanel extends JPanel {
         add(splitPane, BorderLayout.CENTER);
     }
 
-    private void loadLaptopData() {
-        laptopModel.setRowCount(0);
-        try {
-            List<Laptop> list = laptopDAO.findAll(); 
-            for (Laptop l : list) {
-                if (l.getQuantity() > 0) { 
-                    laptopModel.addRow(new Object[]{
-                        l.getLaptopId(), l.getLaptopName(), 
-                        currencyFormat.format(l.getPrice()), l.getQuantity()
-                    });
-                }
-            }
-        } catch (java.sql.SQLException e) {
-            JOptionPane.showMessageDialog(this, "Lỗi tải dữ liệu kho: " + e.getMessage());
-        }
+    public void refresh() {
+        reloadLaptops(txtSearch.getText().trim());
     }
 
-    private void searchLaptop() {
-        String keyword = txtSearch.getText().trim();
-        laptopModel.setRowCount(0);
-        try {
-            // Dùng luôn hàm search(keyword) siêu tiện lợi của ông
-            List<Laptop> list = laptopDAO.search(keyword); 
-            for (Laptop l : list) {
-                if (l.getQuantity() > 0) {
-                    laptopModel.addRow(new Object[]{
-                        l.getLaptopId(), l.getLaptopName(), 
-                        currencyFormat.format(l.getPrice()), l.getQuantity()
-                    });
+    // Tải/tìm laptop ở luồng nền để giao diện không bị đơ
+    private void reloadLaptops(String keyword) {
+        final int seq = ++loadSeq;
+        new SwingWorker<List<Laptop>, Void>() {
+            @Override
+            protected List<Laptop> doInBackground() throws Exception {
+                return keyword.isEmpty() ? laptopDAO.findAll() : laptopDAO.search(keyword);
+            }
+
+            @Override
+            protected void done() {
+                if (seq != loadSeq) return; // đã có lần tải mới hơn, bỏ kết quả cũ
+                try {
+                    List<Laptop> list = get();
+                    laptopModel.setRowCount(0);
+                    priceById.clear();
+                    for (Laptop l : list) {
+                        if (l.getQuantity() > 0) {
+                            priceById.put(l.getLaptopId(), l.getPrice());
+                            laptopModel.addRow(new Object[]{
+                                    l.getLaptopId(), l.getLaptopName(),
+                                    currencyFormat.format(l.getPrice()), l.getQuantity()
+                            });
+                        }
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException e) {
+                    JOptionPane.showMessageDialog(SalesPanel.this, "Lỗi tải dữ liệu kho: " + rootMessage(e));
                 }
             }
-        } catch (java.sql.SQLException e) {
-            JOptionPane.showMessageDialog(this, "Lỗi tìm kiếm: " + e.getMessage());
-        }
+        }.execute();
+    }
+
+    private static String rootMessage(Exception e) {
+        Throwable t = e.getCause() != null ? e.getCause() : e;
+        return t.getMessage();
     }
 
     private void addToCart() {
@@ -150,113 +162,116 @@ public class SalesPanel extends JPanel {
         int laptopId = (int) laptopModel.getValueAt(selectedRow, 0);
         String name = (String) laptopModel.getValueAt(selectedRow, 1);
         int stock = (int) laptopModel.getValueAt(selectedRow, 3);
+        java.math.BigDecimal price = priceById.get(laptopId);
+        if (price == null) {
+            JOptionPane.showMessageDialog(this, "Dữ liệu chưa được cập nhật, vui lòng thử lại!");
+            return;
+        }
 
+        String inputQty = JOptionPane.showInputDialog(this, "Nhập số lượng mua (Tồn kho: " + stock + "):", "1");
+        if (inputQty == null || inputQty.trim().isEmpty()) return;
+
+        int qty;
         try {
-            // Dùng findById() theo DAO
-            Laptop laptop = laptopDAO.findById(laptopId); 
-            if (laptop == null) return;
-
-            String inputQty = JOptionPane.showInputDialog(this, "Nhập số lượng mua (Tồn kho: " + stock + "):", "1");
-            if (inputQty == null || inputQty.trim().isEmpty()) return;
-
-            int qty = Integer.parseInt(inputQty.trim());
-            if (qty <= 0 || qty > stock) {
-                JOptionPane.showMessageDialog(this, "Số lượng không hợp lệ hoặc vượt quá tồn kho!");
-                return;
-            }
-
-            // Kiểm tra xem đã có trong giỏ chưa
-            for (int i = 0; i < cartModel.getRowCount(); i++) {
-                if ((int) cartModel.getValueAt(i, 0) == laptopId) {
-                    int currentQty = (int) cartModel.getValueAt(i, 2);
-                    if (currentQty + qty > stock) {
-                        JOptionPane.showMessageDialog(this, "Tổng số lượng vượt quá tồn kho hiện có!");
-                        return;
-                    }
-                    int newQty = currentQty + qty;
-                    java.math.BigDecimal newTotal = laptop.getPrice().multiply(java.math.BigDecimal.valueOf(newQty));
-                    cartModel.setValueAt(newQty, i, 2);
-                    cartModel.setValueAt(currencyFormat.format(newTotal), i, 4);
-                    updateCartTotal();
-                    return;
-                }
-            }
-
-            // Thêm dòng mới vào giỏ
-            java.math.BigDecimal total = laptop.getPrice().multiply(java.math.BigDecimal.valueOf(qty));
-            cartModel.addRow(new Object[]{
-                    laptopId, name, qty, 
-                    currencyFormat.format(laptop.getPrice()), 
-                    currencyFormat.format(total)
-            });
-            updateCartTotal();
-
+            qty = Integer.parseInt(inputQty.trim());
         } catch (NumberFormatException e) {
             JOptionPane.showMessageDialog(this, "Số lượng phải là số nguyên!");
-        } catch (java.sql.SQLException e) {
-            JOptionPane.showMessageDialog(this, "Lỗi truy xuất dữ liệu máy tính: " + e.getMessage());
+            return;
         }
+        if (qty <= 0 || qty > stock) {
+            JOptionPane.showMessageDialog(this, "Số lượng không hợp lệ hoặc vượt quá tồn kho!");
+            return;
+        }
+
+        // Đã có trong giỏ thì cộng dồn (giữ nguyên giá lúc thêm lần đầu)
+        for (int i = 0; i < cartModel.getRowCount(); i++) {
+            if ((int) cartModel.getValueAt(i, 0) == laptopId) {
+                int newQty = (int) cartModel.getValueAt(i, 2) + qty;
+                if (newQty > stock) {
+                    JOptionPane.showMessageDialog(this, "Tổng số lượng vượt quá tồn kho hiện có!");
+                    return;
+                }
+                java.math.BigDecimal unit = cartPrices.get(laptopId);
+                cartModel.setValueAt(newQty, i, 2);
+                cartModel.setValueAt(currencyFormat.format(unit.multiply(java.math.BigDecimal.valueOf(newQty))), i, 4);
+                updateCartTotal();
+                return;
+            }
+        }
+
+        cartPrices.put(laptopId, price);
+        cartModel.addRow(new Object[]{
+                laptopId, name, qty,
+                currencyFormat.format(price),
+                currencyFormat.format(price.multiply(java.math.BigDecimal.valueOf(qty)))
+        });
+        updateCartTotal();
     }
 
     private void removeFromCart() {
         int selectedRow = cartTable.getSelectedRow();
         if (selectedRow != -1) {
+            cartPrices.remove((int) cartModel.getValueAt(selectedRow, 0));
             cartModel.removeRow(selectedRow);
             updateCartTotal();
         }
     }
 
+    // Tính tổng từ chính giỏ hàng, không truy vấn DB
     private void updateCartTotal() {
         java.math.BigDecimal totalSum = java.math.BigDecimal.ZERO;
-        try {
-            List<Laptop> allLaptops = laptopDAO.findAll(); 
-            for (int i = 0; i < cartModel.getRowCount(); i++) {
-                int laptopId = (int) cartModel.getValueAt(i, 0);
-                int qty = (int) cartModel.getValueAt(i, 2);
-                for (Laptop l : allLaptops) {
-                    if (l.getLaptopId() == laptopId) {
-                        // Dùng .multiply() thay cho dấu * vì là BigDecimal
-                        java.math.BigDecimal lineTotal = l.getPrice().multiply(java.math.BigDecimal.valueOf(qty));
-                        totalSum = totalSum.add(lineTotal);
-                        break;
-                    }
-                }
-            }
-            lblTotalAmount.setText(currencyFormat.format(totalSum));
-        } catch (java.sql.SQLException e) {
-            e.printStackTrace();
+        for (int i = 0; i < cartModel.getRowCount(); i++) {
+            int laptopId = (int) cartModel.getValueAt(i, 0);
+            int qty = (int) cartModel.getValueAt(i, 2);
+            totalSum = totalSum.add(cartPrices.get(laptopId).multiply(java.math.BigDecimal.valueOf(qty)));
         }
+        lblTotalAmount.setText(currencyFormat.format(totalSum));
     }
 
     private void processCheckout() {
         if (cartModel.getRowCount() == 0) return;
-        int confirm = JOptionPane.showConfirmDialog(this, "Thanh toán tổng: " + lblTotalAmount.getText() + "?", "Xác nhận", JOptionPane.YES_NO_OPTION);
-        
-        if (confirm == JOptionPane.YES_OPTION) {
-            try {
-                // 1. Khởi tạo StockService của Khoa
-                com.laptopstore.service.StockService stockService = new com.laptopstore.service.StockService();
-                
-                // 2. Duyệt qua giỏ hàng và gọi hàm xuất kho
-                for (int i = 0; i < cartModel.getRowCount(); i++) {
-                    int laptopId = (int) cartModel.getValueAt(i, 0);
-                    int qty = (int) cartModel.getValueAt(i, 2);
-                    
-                    // Gọi hàm exportStock (tham số accountId truyền tạm là null hoặc 1 nếu chưa có user login)
-                    stockService.exportStock(laptopId, null, qty); 
-                }
-                
-                JOptionPane.showMessageDialog(this, "Thanh toán thành công! Đã cập nhật lại tồn kho.");
-                
-                // 3. Xóa giỏ hàng và tải lại danh sách
-                cartModel.setRowCount(0);
-                updateCartTotal();
-                loadLaptopData(); 
-                
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "Lỗi khi xử lý kho: " + ex.getMessage());
-                ex.printStackTrace(); // In lỗi ra terminal để dễ debug nếu sập
-            }
+        int confirm = JOptionPane.showConfirmDialog(this, "Thanh toán tổng: " + lblTotalAmount.getText() + "?",
+                "Xác nhận", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) return;
+
+        String name = JOptionPane.showInputDialog(this, "Tên khách hàng (có thể bỏ trống):");
+        if (name == null) return;
+        String phone = JOptionPane.showInputDialog(this, "Số điện thoại khách (dùng để tra cứu bảo hành):");
+        if (phone == null) return;
+
+        final List<int[]> items = new java.util.ArrayList<>();
+        for (int i = 0; i < cartModel.getRowCount(); i++) {
+            items.add(new int[]{(int) cartModel.getValueAt(i, 0), (int) cartModel.getValueAt(i, 2)});
         }
+        final Integer accountId = currentAccount == null ? null : currentAccount.getId();
+        final String customerName = name.trim().isEmpty() ? null : name.trim();
+        final String customerPhone = phone.trim().isEmpty() ? null : phone.trim();
+
+        btnCheckout.setEnabled(false);
+        new SwingWorker<Integer, Void>() {
+            @Override
+            protected Integer doInBackground() throws Exception {
+                return new com.laptopstore.service.StockService()
+                        .checkout(items, accountId, customerName, customerPhone);
+            }
+
+            @Override
+            protected void done() {
+                btnCheckout.setEnabled(true);
+                try {
+                    int invoiceId = get();
+                    JOptionPane.showMessageDialog(SalesPanel.this, "Thanh toán thành công! Mã hóa đơn: " + invoiceId);
+                    cartModel.setRowCount(0);
+                    cartPrices.clear();
+                    updateCartTotal();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException e) {
+                    // Transaction đã rollback: kho và hóa đơn không bị thay đổi
+                    JOptionPane.showMessageDialog(SalesPanel.this, "Thanh toán thất bại: " + rootMessage(e));
+                }
+                reloadLaptops(txtSearch.getText().trim());
+            }
+        }.execute();
     }
 }
