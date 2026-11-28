@@ -6,12 +6,23 @@
 
 | Module | Mô tả |
 |---|---|
-| Đăng nhập / Đăng ký | Mật khẩu băm PBKDF2-HMAC-SHA256 + salt, hai vai trò `ADMIN` và `STAFF` |
-| Quản lý Laptop & Kho | Thêm, sửa, xóa, tìm kiếm laptop; nhập/xuất kho; lưu lịch sử biến động kho |
+| Đăng nhập / Đăng ký | Mật khẩu băm PBKDF2-HMAC-SHA256 + salt; đăng ký công khai chỉ tạo tài khoản `STAFF`, `ADMIN` do quản trị cấp trong DB |
+| Quản lý Laptop & Kho | Xem, tìm kiếm laptop và xem lịch sử kho (mọi vai trò); thêm, sửa, xóa, nhập/xuất kho (chỉ ADMIN) |
 | Bán hàng | Chọn máy vào giỏ, thanh toán: trừ kho, tạo hóa đơn, ghi lịch sử và tạo phiếu bảo hành trong **một transaction** (lỗi thì rollback toàn bộ) |
 | Bảo hành | Tra cứu theo SĐT / mã hóa đơn / serial; cập nhật trạng thái; tự đánh dấu hết hạn (12 tháng) |
 | Tư vấn AI | Trợ lý gợi ý máy phù hợp dựa trên dữ liệu kho thực tế (OpenRouter) |
 | Trang chủ | Thống kê nhanh: doanh thu hôm nay, tồn kho... |
+
+## Phân quyền
+
+| Chức năng | ADMIN | STAFF |
+|---|:---:|:---:|
+| Bán hàng, tra cứu / cập nhật bảo hành, Tư vấn AI, trang chủ | ✔ | ✔ |
+| Xem danh sách, tìm kiếm laptop, xem lịch sử kho | ✔ | ✔ |
+| Thêm, sửa, xóa laptop | ✔ | ✘ |
+| Nhập kho, xuất kho thủ công | ✔ | ✘ |
+
+Với STAFF, các nút bị vô hiệu hóa và hiện chú thích khi rê chuột.
 
 ## Công nghệ
 
@@ -40,7 +51,7 @@ Kiến trúc phân lớp: `view → service → dao → MySQL`. Các thao tác c
 ## Cài đặt và chạy
 
 ### 1. Yêu cầu
-JDK 17+, Maven 3.8+, MySQL 8+.
+JDK 17+, Maven 3.8+, MySQL 8.0.16+ (cần từ bản này để các ràng buộc `CHECK` có hiệu lực).
 
 ### 2. Tạo database
 Chạy lần lượt trong MySQL (Workbench hoặc dòng lệnh):
@@ -82,7 +93,7 @@ Hoặc mở project bằng IntelliJ / NetBeans / Eclipse và chạy class `com.l
 | `admin` | `123456` | ADMIN |
 | `staff01` | `123456` | STAFF |
 
-Đổi mật khẩu mặc định nếu triển khai thật.
+Dùng `staff01` để kiểm tra các chức năng bị giới hạn. Đổi mật khẩu mặc định nếu triển khai thật.
 
 ## Kiểm thử
 
