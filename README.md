@@ -108,12 +108,6 @@ Hiện có test cho `AuthService`; các file `*Demo.java` trong `src/test` là c
 3. `StockService.checkout` chạy trong một transaction: trừ kho (có điều kiện đủ hàng) → tạo hóa đơn → chi tiết hóa đơn → phiếu bảo hành (mỗi máy một phiếu) → lịch sử xuất kho.
 4. Bất kỳ bước nào lỗi thì rollback, kho và hóa đơn không thay đổi.
 
-## Nhóm thực hiện
-
-| Họ tên | MSSV | Phụ trách |
-|---|---|---|
-| ... | ... | ... |
-
 ## Giấy phép
 
 Dự án phục vụ mục đích học tập (bài tập lớn).
