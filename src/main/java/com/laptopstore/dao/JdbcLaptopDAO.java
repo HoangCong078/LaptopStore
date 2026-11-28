@@ -370,10 +370,6 @@ public class JdbcLaptopDAO implements LaptopDAO {
                   SELECT 1 FROM invoice_details
                   WHERE invoice_details.laptop_id = laptops.laptop_id
               )
-              AND NOT EXISTS (
-                  SELECT 1 FROM warranties
-                  WHERE warranties.laptop_id = laptops.laptop_id
-              )
             """;
 
         try (PreparedStatement ps =
