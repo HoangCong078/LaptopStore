@@ -225,7 +225,7 @@ public class LaptopPanel extends JPanel {
                 e -> showDeleteLaptopDialog()
         );
 
-
+        applyPermissions();
         // Nhấn Enter trong ô tìm kiếm
         searchField.addActionListener(
                 e -> loadLaptopData(searchField.getText())
@@ -315,6 +315,17 @@ public class LaptopPanel extends JPanel {
         worker.execute();
     }
 
+        // Phân quyền: STAFF chỉ xem/tìm kiếm/xem lịch sử, không thêm-sửa-xóa-nhập-xuất kho
+    private void applyPermissions() {
+        boolean isAdmin = currentAccount != null && currentAccount.isAdmin();
+        String tip = "Chỉ quản trị viên (ADMIN) được dùng chức năng này";
+
+        for (JButton b : new JButton[]{addButton, editButton, deleteButton, importButton, exportButton}) {
+            b.setEnabled(isAdmin);
+            if (!isAdmin) b.setToolTipText(tip);
+        }
+    }
+    
     private void showAddLaptopDialog() {
 
         // 1. Tạo các ô nhập dữ liệu
