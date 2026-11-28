@@ -76,8 +76,6 @@ OPENAI_API_KEY=<key OpenRouter>      # chỉ cần nếu dùng Tư vấn AI
 OPENAI_MODEL=openrouter/free
 ```
 
-> **Không commit `config.properties`** (đã nằm trong `.gitignore`). Nếu lỡ lộ API key, hãy tạo key mới.
-
 ### 4. Chạy
 
 ```bash
